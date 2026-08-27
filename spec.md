@@ -1,0 +1,183 @@
+# Spécification — DIY Price Calculator (MVP)
+
+## 1. Résumé fonctionnel
+
+Un particulier décrit un projet de bricolage (type + dimensions/paramètres). Le produit :
+
+1. Calcule automatiquement les matériaux nécessaires (quantités, unités).
+2. Présente une liste d'achat structurée par catégorie, exportable en PDF.
+3. Compare les prix du même besoin chez plusieurs enseignes de bricolage et propose des
+   scénarios d'achat ("le moins cher", "tout au même endroit").
+
+Types de projets visés pour le MVP : peinture, carrelage (implémentés dans le MVP) ; parquet,
+isolation, placo (prévus dans le modèle de données, calculateurs à ajouter plus tard sans
+migration de schéma grâce au champ `params` en JSONB).
+
+## 2. Schéma de données (implémenté en Phase 0)
+
+Voir `backend/app/db/models/` pour la source de vérité. Résumé :
+
+- `users` — compte utilisateur (email, mot de passe hashé, nom).
+- `projects` — un projet par utilisateur (`type`, `name`, `location_*`, `params` JSONB pour
+  les inputs spécifiques au type — dimensions, format de carrelage, etc.).
+- `material_templates` — catalogue des matériaux possibles par type de projet, avec une
+  formule de calcul structurée (`calculation_formula` JSONB) interprétée par le module
+  `calculators/` correspondant.
+- `project_materials` — la liste d'achat calculée pour un projet donné (quantité, unité).
+- `stores` — enseignes de bricolage (nom, pays, URL de base).
+- `products` — un produit tel que listé chez une enseigne (pas de déduplication cross-enseigne
+  dans le MVP — chaque ligne est propre à un store).
+- `prices` — historique des prix observés (append-only ; une ligne par scrape).
+
+Migration initiale générée et validée (`alembic upgrade head` / `downgrade base` / `upgrade
+head` testé de bout en bout contre PostgreSQL 16 réel).
+
+## 3. Endpoints API (par phase)
+
+### Phase 1 — Auth & projets
+
+- `POST /api/v1/auth/register` — inscription (email + mot de passe).
+- `POST /api/v1/auth/login` — connexion, retourne un JWT.
+- `GET /api/v1/users/me` — profil de l'utilisateur courant.
+- `GET /api/v1/projects` — liste des projets de l'utilisateur.
+- `POST /api/v1/projects` — créer un projet (sans calcul de matériaux à ce stade, ou avec un
+  calcul vide selon ce qui est branché à la Phase 2).
+- `GET /api/v1/projects/{id}` — détail d'un projet.
+- `PATCH /api/v1/projects/{id}` — modifier un projet.
+- `DELETE /api/v1/projects/{id}` — supprimer un projet.
+
+### Phase 2 — Calculateurs de matériaux
+
+- `POST /api/v1/projects` (évolution) — calcule et persiste les `project_materials` à la
+  création, via `services/calculators/{peinture,carrelage}.py`.
+- `POST /api/v1/projects/{id}/recalculate` — recalcule les matériaux si les `params` changent.
+- `GET /api/v1/material-templates?project_type=peinture` — catalogue des matériaux pour un
+  type de projet (utile pour prévisualiser le formulaire côté frontend).
+
+### Phase 3 — Liste d'achat & export
+
+- `PATCH /api/v1/projects/{id}/materials/{material_id}` — cocher "acheté", ajouter une note.
+- `GET /api/v1/projects/{id}/export.pdf` — export PDF de la liste d'achat.
+
+### Phase 4 — Scraping des prix
+
+- Pas d'endpoint public direct : jobs RQ dans `app/tasks/` déclenchés périodiquement,
+  écrivant dans `prices` via `services/scrapers/{store}.py`.
+- `POST /api/v1/admin/scrape/{store}` (protégé, usage interne) — déclencher un scrape à la
+  demande pour le développement/debug.
+
+### Phase 5 — Comparateur de prix
+
+- `GET /api/v1/projects/{id}/price-comparison` — pour chaque matériau du projet, les prix par
+  enseigne + les scénarios calculés (`services/price_comparison/`).
+
+## 4. Pages frontend (par phase)
+
+| Page                      | Phase | Contenu                                                        |
+| ------------------------- | ----- | ---------------------------------------------------------------- |
+| `/`                       | 0     | Landing page (fait)                                              |
+| `/auth/login`, `/auth/signup` | 1 | Formulaires (squelette fait en Phase 0, logique NextAuth en Phase 1) |
+| `/dashboard`              | 1     | Liste des projets de l'utilisateur (squelette fait)              |
+| `/projects/new`           | 2     | Sélection du type + formulaire wizard par type (squelette fait)  |
+| `/projects/[id]`          | 2-5   | Résumé, matériaux, liste d'achat, comparateur de prix (squelette fait) |
+| `/profile`                | 1     | Gestion du compte (squelette fait)                                |
+
+## 5. Plan des phases
+
+### Phase 0 — Setup & spec ✅ (terminée)
+
+- Structure de dossiers `frontend/` + `backend/` + `infra/`.
+- Backend : FastAPI bootable, 7 modèles SQLAlchemy, migration Alembic initiale validée contre
+  PostgreSQL réel (cycle upgrade/downgrade/upgrade testé), schémas Pydantic de base, route
+  `/api/v1/health`, tests pytest (2/2 passent), lint ruff clean.
+- Frontend : Next.js 16 (App Router, TS, Tailwind v4), composants shadcn/ui écrits à la main
+  (Button, Input, Label, Card — CLI shadcn indisponible dans cet environnement réseau),
+  NextAuth/TanStack Query/React Hook Form/Zod installés, 8 routes créées et vérifiées
+  (`npm run build` + rendu SSR testé sur 4 routes), lint clean.
+- Docs : `README.md`, `CLAUDE.md`, `spec.md`.
+- **Point d'attention découvert et corrigé pendant le build** : SQLAlchemy stocke par défaut
+  le *nom* d'un `Enum` Python (`PEINTURE`) plutôt que sa valeur (`peinture`) dans le type
+  PostgreSQL — corrigé avec `values_callable`. Le downgrade Alembic ne droppe pas les types
+  `Enum` partagés entre tables — ajouté manuellement dans la migration.
+
+### Phase 1 — Auth & projets
+
+- **Objectifs** : inscription/connexion fonctionnelle, CRUD projets complet, dashboard listant
+  les vrais projets de l'utilisateur.
+- **Endpoints** : `auth/register`, `auth/login`, `users/me`, CRUD `projects`.
+- **Pages** : brancher `/auth/login`, `/auth/signup`, `/dashboard`, `/profile` sur l'API.
+- **Points sensibles** :
+  - NextAuth v5 (beta) + backend JWT séparé : décider si NextAuth gère la session frontend et
+    relaie un JWT backend émis à l'inscription/connexion, ou si NextAuth appelle directement
+    l'API backend comme "credentials provider". Recommandation : NextAuth avec provider email
+    (magic link) + Google OAuth, qui à la première connexion crée/retrouve l'utilisateur côté
+    backend via un endpoint interne et stocke un JWT backend dans la session NextAuth.
+  - Hash des mots de passe avec `passlib[bcrypt]` (déjà en place dans
+    `app/core/security.py`), uniquement nécessaire si un provider "mot de passe" est ajouté en
+    plus du magic link.
+
+### Phase 2 — Calculateurs de matériaux
+
+- **Objectifs** : calculateurs peinture et carrelage complets, formulaire wizard par type,
+  page de résultats affichant la liste de matériaux calculée.
+- **Endpoints** : `POST /projects` avec calcul, `POST /projects/{id}/recalculate`,
+  `GET /material-templates`.
+- **Pages** : `/projects/new` (formulaire réel par type avec Zod), `/projects/[id]` (affichage
+  des matériaux).
+- **Points sensibles** :
+  - Formule peinture : `surface_murs = 2*(L+l)*h - surface_ouvertures`,
+    `surface_plafond = L*l`, `litres = surface_totale / rendement_m2_par_litre * nb_couches`,
+    arrondi au conditionnement disponible (pots de 2,5L/5L/10L).
+  - Formule carrelage : surface + marge de perte (~10%), conversion en nombre de boîtes selon
+    le m²/boîte du format choisi, calcul colle/joints proportionnel à la surface.
+  - Les `material_templates` doivent être seedés en base (script de seed à ajouter) avant que
+    les calculateurs puissent résoudre un `material_template_id`.
+
+### Phase 3 — Liste d'achat & export PDF
+
+- **Objectifs** : cocher/décocher des items, notes libres, export PDF partageable.
+- **Endpoints** : `PATCH /projects/{id}/materials/{material_id}`, `GET .../export.pdf`.
+- **Pages** : liste d'achat interactive sur `/projects/[id]`.
+- **Points sensibles** : génération PDF côté backend (ex. `weasyprint` ou `reportlab`) — choisir
+  en fonction de la mise en page voulue ; `weasyprint` est plus simple pour un rendu HTML→PDF
+  mais ajoute une dépendance système (Pango/Cairo) à prévoir dans le Dockerfile.
+
+### Phase 4 — Scraping des prix
+
+- **Objectifs** : scrapers Playwright pour 2-3 enseignes belges (Brico, Hubo, Leroy Merlin BE),
+  stockage des prix, job périodique de rafraîchissement.
+- **Points sensibles** :
+  - Chaque scraper respecte un rate limit (1 req/2-3s/domaine), retry avec backoff, logs
+    structurés en cas d'échec (changement de structure de page fréquent sur ces sites).
+  - RQ (déjà dans `requirements.txt`) plutôt que Celery pour rester simple : un worker RQ +
+    Redis suffisent, pas besoin de broker supplémentaire.
+  - Aucune donnée personnelle collectée : nom produit, prix, disponibilité, URL uniquement.
+
+### Phase 5 — Comparateur de prix & scénarios
+
+- **Objectifs** : tableau comparatif par matériau, scénarios "moins cher" et "tout au même
+  endroit" avec calcul d'économie.
+- **Endpoints** : `GET /projects/{id}/price-comparison`.
+- **Points sensibles** : le matching produit ↔ matériau générique n'est pas automatique dans le
+  MVP (pas de dédup EAN cross-enseigne fiable) — prévoir une association manuelle ou par mots-clés
+  dans `services/price_comparison/` au démarrage, à améliorer ensuite.
+
+### Phase 6 — Polish, tests, déploiement
+
+- **Objectifs** : couverture de tests complète, UX (loading/erreurs), déploiement réel
+  (Vercel + Render/Railway), CGU/mentions légales sur l'origine des prix.
+- À ce stade, valider `docker compose up` de bout en bout (non testé en Phase 0 faute de
+  démon Docker disponible dans cet environnement de build).
+
+## 6. Décisions prises en Phase 0 (à valider)
+
+- **Next.js 16** au lieu de "14+" — dernière version stable, App Router, rétrocompatible avec
+  la spec fonctionnelle demandée.
+- **shadcn/ui en fichiers locaux** plutôt qu'installé via CLI — le registre `ui.shadcn.com`
+  n'était pas joignable depuis l'environnement de build ; les composants ont été recréés à la
+  main à l'identique du style shadcn/ui standard. À réessayer avec le CLI officiel dès que
+  l'environnement de développement a un accès réseau non restreint.
+- **RQ plutôt que Celery** pour les tâches async, pour limiter l'infra (pas de broker
+  supplémentaire, juste Redis).
+- **PostgreSQL `JSONB`** pour `projects.params` et `material_templates.calculation_formula`,
+  afin d'ajouter de nouveaux types de projets sans migration de schéma.

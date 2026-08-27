@@ -1,0 +1,17 @@
+# Backend (Python) - frontend/ has its own .gitignore from create-next-app
+backend/.venv/
+backend/__pycache__/
+backend/**/__pycache__/
+backend/.pytest_cache/
+backend/.ruff_cache/
+backend/.mypy_cache/
+backend/.env
+backend/*.egg-info/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+
+# Misc
+*.log
