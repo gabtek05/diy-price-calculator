@@ -6,9 +6,10 @@ plusieurs enseignes de bricolage avant d'acheter.
 
 Marché initial : Belgique (EUR), en français. Conçu pour être étendu à d'autres pays/langues.
 
-**État actuel : Phases 0 à 4 terminées** (setup, auth/CRUD projets, calculateurs peinture et
-carrelage, liste d'achat interactive + export PDF, scraping de prix). Voir
-[`spec.md`](./spec.md) pour le détail des fonctionnalités et le plan des phases 5 à 6.
+**État actuel : Phases 0 à 5 terminées** (setup, auth/CRUD projets, calculateurs peinture et
+carrelage, liste d'achat interactive + export PDF, scraping de prix, comparateur de prix &
+scénarios). Voir [`spec.md`](./spec.md) pour le détail des fonctionnalités et le plan de la
+phase 6 (polish/déploiement).
 
 > ⚠️ Les sites de Brico/Hubo sont bloqués par la politique réseau de l'environnement où ce
 > projet a été construit — les sélecteurs CSS des scrapers (`backend/app/services/scrapers/`)

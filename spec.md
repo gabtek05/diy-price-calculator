@@ -61,14 +61,10 @@ head` testé de bout en bout contre PostgreSQL 16 réel).
 
 ### Phase 4 — Scraping des prix
 
-- `POST /api/v1/admin/scrape/{store}` — enqueue un job de scraping (protégé, `ADMIN_EMAILS`).
-
-### Phase 4 — Scraping des prix
-
-- Pas d'endpoint public direct : jobs RQ dans `app/tasks/` déclenchés périodiquement,
-  écrivant dans `prices` via `services/scrapers/{store}.py`.
-- `POST /api/v1/admin/scrape/{store}` (protégé, usage interne) — déclencher un scrape à la
-  demande pour le développement/debug.
+- `POST /api/v1/admin/scrape/{store}` — enqueue un job de scraping (protégé par
+  `ADMIN_EMAILS`), consommé par un worker RQ qui écrit dans `prices` via
+  `services/scrapers/{store}.py`. Pas de scheduler périodique automatique dans ce MVP (voir
+  §5, Phase 4) — un cron externe appellerait cet endpoint en production.
 
 ### Phase 5 — Comparateur de prix
 
@@ -252,14 +248,39 @@ head` testé de bout en bout contre PostgreSQL 16 réel).
   cohérent avec la limite déjà notée en Phase 0) ; un service `worker` (`rq worker`) a été
   ajouté à `docker-compose.yml`.
 
-### Phase 5 — Comparateur de prix & scénarios
+### Phase 5 — Comparateur de prix & scénarios ✅ (terminée)
 
 - **Objectifs** : tableau comparatif par matériau, scénarios "moins cher" et "tout au même
   endroit" avec calcul d'économie.
-- **Endpoints** : `GET /projects/{id}/price-comparison`.
-- **Points sensibles** : le matching produit ↔ matériau générique n'est pas automatique dans le
-  MVP (pas de dédup EAN cross-enseigne fiable) — prévoir une association manuelle ou par mots-clés
-  dans `services/price_comparison/` au démarrage, à améliorer ensuite.
+- **Endpoints** (implémenté et testé) : `GET /projects/{id}/price-comparison`.
+- **Page** : section "Comparateur de prix" sur `/projects/[id]` — tableau par matériau (options
+  triées du moins cher au plus cher, lien vers la fiche produit), cartes de scénario ("Le moins
+  cher" en mélangeant les enseignes, "Tout chez X" avec l'économie potentielle). Les cartes de
+  scénario ne s'affichent que quand elles sont calculables (au moins une enseigne couvre 100%
+  des matériaux) — testé avec un scrape partiel (1 matériau sur 5 priced) où seul le tableau
+  s'affiche, puis avec un scrape complet où les deux scénarios apparaissent.
+- **Matching produit ↔ matériau** : par mots-clés (nom du `material_template`, mots de 3+
+  caractères hors mots vides, tous présents dans le nom du produit), comme suggéré dans la
+  spec initiale — pas de dédup EAN cross-enseigne dans ce MVP. Le matching est volontairement
+  global (tout le catalogue `products`, pas scopé à un projet), ce qui est le comportement
+  voulu en production mais a nécessité un ajustement des tests (voir plus bas).
+- **Prix total par option** = prix unitaire scrapé × quantité déjà en unité d'achat du calcul
+  Phase 2 (ex. "13 boîtes" × prix d'une boîte) — hypothèse simplificatrice MVP : un produit
+  scrapé correspond à une unité d'achat du calculateur (pas de conversion d'emballage
+  supplémentaire).
+- **Point d'attention découvert en testant** : le matching global (voulu) rend l'isolation des
+  tests plus délicate — la base de test n'étant pas réinitialisée entre chaque test (par
+  design, voir Phase 1), un test insérant un produit "Peinture" pollue légitimement les
+  résultats d'un test suivant qui cherche aussi "Peinture". Un premier test asserait une égalité
+  exacte entre le total "mixte" et le total "même enseigne", qui s'est révélée fausse à cause de
+  cette pollution inter-tests — corrigé en assertant l'invariant réel (le total mixte est
+  toujours ≤ à n'importe quel total enseigne-unique complet), qui est vrai par construction et
+  ne dépend pas de l'ordre d'exécution des tests.
+- **Validation de bout en bout** : 5 tests dédiés (`test_price_comparison.py`, 62 au total avec
+  le reste de la suite) plus un test manuel avec de vraies lignes `products`/`prices` insérées
+  en base : scrape partiel (tableau seul) puis complet (56,38 € d'économie affichée
+  correctement, triée, avec liens vers les fiches produit) — vérifié dans le HTML réellement
+  rendu par le serveur Next.js, pas seulement via l'API.
 
 ### Phase 6 — Polish, tests, déploiement
 

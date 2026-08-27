@@ -3,10 +3,12 @@ import { notFound } from "next/navigation";
 import { auth } from "@/auth";
 import { ApiError, apiFetch } from "@/lib/api";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import type { PriceComparisonResult } from "@/types/price-comparison";
 import type { ProjectWithMaterials } from "@/types/project";
 
 import { ExportPdfButton } from "./export-pdf-button";
 import { MaterialList } from "./material-list";
+import { PriceComparisonSection } from "./price-comparison-section";
 import { ProjectActions } from "./project-actions";
 
 const PROJECT_TYPE_LABELS: Record<string, string> = {
@@ -27,8 +29,12 @@ export default async function ProjectDetailPage({
   const token = session!.accessToken;
 
   let project: ProjectWithMaterials;
+  let priceComparison: PriceComparisonResult;
   try {
-    project = await apiFetch<ProjectWithMaterials>(`/projects/${id}`, { token });
+    [project, priceComparison] = await Promise.all([
+      apiFetch<ProjectWithMaterials>(`/projects/${id}`, { token }),
+      apiFetch<PriceComparisonResult>(`/projects/${id}/price-comparison`, { token }),
+    ]);
   } catch (error) {
     if (error instanceof ApiError && error.status === 404) {
       notFound();
@@ -60,6 +66,8 @@ export default async function ProjectDetailPage({
               initialMaterials={project.materials}
             />
           </div>
+
+          <PriceComparisonSection comparison={priceComparison} />
         </CardContent>
       </Card>
     </div>

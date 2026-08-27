@@ -13,9 +13,11 @@ from app.db.models.project import Project
 from app.db.models.project_material import ProjectMaterial
 from app.db.models.user import User
 from app.schemas.material import ProjectMaterialRead, ProjectMaterialUpdate
+from app.schemas.price_comparison import PriceComparisonResult
 from app.schemas.project import ProjectCreate, ProjectRead, ProjectUpdate, ProjectWithMaterials
 from app.services.calculators import UnsupportedProjectType, calculate_materials
 from app.services.pdf_export import generate_shopping_list_pdf
+from app.services.price_comparison import compare_prices_for_project
 
 router = APIRouter(prefix="/projects", tags=["projects"])
 
@@ -208,6 +210,16 @@ def export_project_pdf(
         media_type="application/pdf",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
+
+
+@router.get("/{project_id}/price-comparison", response_model=PriceComparisonResult)
+def get_price_comparison(
+    project_id: uuid.UUID,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> PriceComparisonResult:
+    project = _get_owned_project(project_id, current_user, db)
+    return compare_prices_for_project(db, project)
 
 
 @router.patch("/{project_id}/materials/{material_id}", response_model=ProjectMaterialRead)
