@@ -12,7 +12,14 @@ class ProjectMaterialRead(BaseModel):
     category: str
     quantity: float
     unit: str
-    notes: str | None = None
+    calculation_notes: str | None = None
+    user_notes: str | None = None
+    is_purchased: bool = False
+
+
+class ProjectMaterialUpdate(BaseModel):
+    is_purchased: bool | None = None
+    user_notes: str | None = None
 
 
 class MaterialTemplateRead(BaseModel):

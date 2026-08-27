@@ -1,6 +1,8 @@
+import re
+import unicodedata
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
@@ -10,9 +12,10 @@ from app.db.models.material_template import MaterialTemplate
 from app.db.models.project import Project
 from app.db.models.project_material import ProjectMaterial
 from app.db.models.user import User
-from app.schemas.material import ProjectMaterialRead
+from app.schemas.material import ProjectMaterialRead, ProjectMaterialUpdate
 from app.schemas.project import ProjectCreate, ProjectRead, ProjectUpdate, ProjectWithMaterials
 from app.services.calculators import UnsupportedProjectType, calculate_materials
+from app.services.pdf_export import generate_shopping_list_pdf
 
 router = APIRouter(prefix="/projects", tags=["projects"])
 
@@ -29,19 +32,22 @@ def _get_owned_project(project_id: uuid.UUID, current_user: User, db: Session) -
     return project
 
 
+def _to_material_read(pm: ProjectMaterial) -> ProjectMaterialRead:
+    return ProjectMaterialRead(
+        id=pm.id,
+        material_template_id=pm.material_template_id,
+        name=pm.material_template.name,
+        category=pm.material_template.category,
+        quantity=float(pm.quantity),
+        unit=pm.unit,
+        calculation_notes=pm.calculation_notes,
+        user_notes=pm.user_notes,
+        is_purchased=pm.is_purchased,
+    )
+
+
 def _to_project_with_materials(project: Project) -> ProjectWithMaterials:
-    materials = [
-        ProjectMaterialRead(
-            id=pm.id,
-            material_template_id=pm.material_template_id,
-            name=pm.material_template.name,
-            category=pm.material_template.category,
-            quantity=float(pm.quantity),
-            unit=pm.unit,
-            notes=pm.notes,
-        )
-        for pm in project.materials
-    ]
+    materials = [_to_material_read(pm) for pm in project.materials]
     return ProjectWithMaterials(
         **ProjectRead.model_validate(project).model_dump(), materials=materials
     )
@@ -76,6 +82,14 @@ def _compute_and_persist_materials(project: Project, db: Session) -> None:
         )
     }
 
+    # Preserve the user's checked/note state across a recalculation (e.g.
+    # after editing params) by carrying it over per material_template_id,
+    # since deleting and recreating the rows would otherwise silently
+    # discard it.
+    previous_state = {
+        pm.material_template_id: (pm.is_purchased, pm.user_notes) for pm in project.materials
+    }
+
     for pm in list(project.materials):
         db.delete(pm)
     db.flush()
@@ -90,13 +104,16 @@ def _compute_and_persist_materials(project: Project, db: Session) -> None:
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail=f"Material template '{line.template_name}' is not seeded",
             )
+        is_purchased, user_notes = previous_state.get(template.id, (False, None))
         db.add(
             ProjectMaterial(
                 project_id=project.id,
                 material_template_id=template.id,
                 quantity=line.quantity,
                 unit=line.unit,
-                notes=line.notes,
+                calculation_notes=line.notes,
+                is_purchased=is_purchased,
+                user_notes=user_notes,
             )
         )
 
@@ -170,6 +187,48 @@ def recalculate_project(
     _compute_and_persist_materials(project, db)
     db.commit()
     return _get_owned_project_with_materials(project_id, current_user, db)
+
+
+def _slugify(name: str) -> str:
+    normalized = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode("ascii")
+    return re.sub(r"[^a-z0-9]+", "-", normalized.lower()).strip("-") or "projet"
+
+
+@router.get("/{project_id}/export.pdf")
+def export_project_pdf(
+    project_id: uuid.UUID,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> Response:
+    project = _get_owned_project(project_id, current_user, db)
+    pdf_bytes = generate_shopping_list_pdf(project)
+    filename = f"{_slugify(project.name)}.pdf"
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.patch("/{project_id}/materials/{material_id}", response_model=ProjectMaterialRead)
+def update_project_material(
+    project_id: uuid.UUID,
+    material_id: uuid.UUID,
+    payload: ProjectMaterialUpdate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> ProjectMaterialRead:
+    project = _get_owned_project(project_id, current_user, db)
+    material = next((pm for pm in project.materials if pm.id == material_id), None)
+    if material is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Material not found")
+
+    for field, value in payload.model_dump(exclude_unset=True).items():
+        setattr(material, field, value)
+    db.commit()
+    db.refresh(material)
+
+    return _to_material_read(material)
 
 
 @router.delete("/{project_id}", status_code=status.HTTP_204_NO_CONTENT)

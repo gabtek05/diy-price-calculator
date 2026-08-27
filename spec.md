@@ -176,14 +176,35 @@ head` testé de bout en bout contre PostgreSQL 16 réel).
   envoyés par les formulaires → page de détail affichant les catégories/notes → recalcul après
   changement des `params`).
 
-### Phase 3 — Liste d'achat & export PDF
+### Phase 3 — Liste d'achat & export PDF ✅ (terminée)
 
 - **Objectifs** : cocher/décocher des items, notes libres, export PDF partageable.
-- **Endpoints** : `PATCH /projects/{id}/materials/{material_id}`, `GET .../export.pdf`.
-- **Pages** : liste d'achat interactive sur `/projects/[id]`.
-- **Points sensibles** : génération PDF côté backend (ex. `weasyprint` ou `reportlab`) — choisir
-  en fonction de la mise en page voulue ; `weasyprint` est plus simple pour un rendu HTML→PDF
-  mais ajoute une dépendance système (Pango/Cairo) à prévoir dans le Dockerfile.
+- **Endpoints** (implémentés et testés) : `PATCH /projects/{id}/materials/{material_id}`
+  (`is_purchased`, `user_notes`, scopé au propriétaire), `GET /projects/{id}/export.pdf`.
+- **Pages** : liste d'achat interactive sur `/projects/[id]` (cases à cocher, note libre par
+  matériau, bouton d'export PDF).
+- **Décision prise** : `reportlab` plutôt que `weasyprint` pour la génération PDF — pur Python,
+  sans dépendance système (Pango/Cairo/GDK-Pixbuf), donc pas de risque de build cassé en
+  environnement contraint (Docker minimal, CI, etc.) pour une mise en page simple (liste
+  groupée par catégorie), qui ne nécessite pas le rendu HTML/CSS complet qu'apporterait
+  weasyprint.
+- **Modèle** : `project_materials.notes` renommé en `calculation_notes` (texte généré par le
+  calculateur) + ajout de `user_notes` (texte libre utilisateur) et `is_purchased` (bool) —
+  deux champs distincts pour ne pas écraser l'explication du calcul avec la note de l'usager.
+- **Bug réel détecté et corrigé pendant le build** : la migration autogénérée par Alembic
+  proposait de `DROP COLUMN notes` puis `ADD COLUMN calculation_notes` (perte de données) et
+  d'ajouter `is_purchased` en `NOT NULL` sans défaut (aurait fait échouer la migration sur une
+  table non vide). Corrigée à la main : `ALTER COLUMN ... RENAME` pour préserver les données
+  existantes, et `server_default` temporaire sur `is_purchased` pendant l'ajout de la colonne.
+  Testé avec de vraies lignes de données (cycle upgrade/downgrade/upgrade).
+- **Recalcul et données utilisateur** : `POST /projects/{id}/recalculate` supprime et recrée
+  les lignes `project_materials` ; `is_purchased`/`user_notes` sont désormais reportés par
+  `material_template_id` pour ne pas être perdus lors d'un recalcul après modification des
+  `params` (couvert par un test dédié).
+- **Validation de bout en bout** : 37 tests pytest (dont le PDF vérifié comme un vrai fichier
+  `%PDF` avec `pypdf`, pas juste un statut 200), plus un test manuel via curl+frontend réel
+  (case cochée, note ajoutée, export PDF téléchargé et son contenu texte vérifié — l'item coché
+  et sa note apparaissent bien dans le PDF).
 
 ### Phase 4 — Scraping des prix
 

@@ -7,7 +7,9 @@ export interface ProjectMaterial {
   category: string;
   quantity: number;
   unit: string;
-  notes: string | null;
+  calculation_notes: string | null;
+  user_notes: string | null;
+  is_purchased: boolean;
 }
 
 export interface Project {

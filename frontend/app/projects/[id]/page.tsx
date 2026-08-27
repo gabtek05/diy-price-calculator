@@ -5,6 +5,8 @@ import { ApiError, apiFetch } from "@/lib/api";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import type { ProjectWithMaterials } from "@/types/project";
 
+import { ExportPdfButton } from "./export-pdf-button";
+import { MaterialList } from "./material-list";
 import { ProjectActions } from "./project-actions";
 
 const PROJECT_TYPE_LABELS: Record<string, string> = {
@@ -14,23 +16,6 @@ const PROJECT_TYPE_LABELS: Record<string, string> = {
   isolation: "Isolation",
   placo: "Placo",
 };
-
-const CATEGORY_LABELS: Record<string, string> = {
-  gros_oeuvre: "Gros œuvre",
-  second_oeuvre: "Second œuvre",
-  finitions: "Finitions",
-  outillage: "Outillage",
-};
-
-function groupByCategory(materials: ProjectWithMaterials["materials"]) {
-  const groups = new Map<string, ProjectWithMaterials["materials"]>();
-  for (const material of materials) {
-    const group = groups.get(material.category) ?? [];
-    group.push(material);
-    groups.set(material.category, group);
-  }
-  return groups;
-}
 
 export default async function ProjectDetailPage({
   params,
@@ -62,40 +47,18 @@ export default async function ProjectDetailPage({
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-6">
-          <ProjectActions project={project} token={token} />
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <ProjectActions project={project} token={token} />
+            <ExportPdfButton projectId={project.id} projectName={project.name} token={token} />
+          </div>
 
           <div>
             <h2 className="font-medium">Liste de matériaux</h2>
-            {project.materials.length === 0 ? (
-              <p className="mt-1 text-sm text-muted-foreground">
-                Aucun matériau calculé pour ce type de projet.
-              </p>
-            ) : (
-              <div className="mt-3 flex flex-col gap-4">
-                {Array.from(groupByCategory(project.materials)).map(([category, materials]) => (
-                  <div key={category}>
-                    <h3 className="text-sm font-medium text-muted-foreground">
-                      {CATEGORY_LABELS[category] ?? category}
-                    </h3>
-                    <ul className="mt-1 flex flex-col gap-1">
-                      {materials.map((material) => (
-                        <li key={material.id} className="text-sm">
-                          <span className="font-medium">
-                            {material.quantity} {material.unit}
-                          </span>{" "}
-                          — {material.name}
-                          {material.notes && (
-                            <span className="block text-xs text-muted-foreground">
-                              {material.notes}
-                            </span>
-                          )}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                ))}
-              </div>
-            )}
+            <MaterialList
+              projectId={project.id}
+              token={token}
+              initialMaterials={project.materials}
+            />
           </div>
         </CardContent>
       </Card>

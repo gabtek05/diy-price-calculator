@@ -6,9 +6,9 @@ plusieurs enseignes de bricolage avant d'acheter.
 
 Marché initial : Belgique (EUR), en français. Conçu pour être étendu à d'autres pays/langues.
 
-**État actuel : Phases 0 à 2 terminées** (setup, auth/CRUD projets, calculateurs peinture et
-carrelage). Voir [`spec.md`](./spec.md) pour le détail des fonctionnalités et le plan des
-phases 3 à 6.
+**État actuel : Phases 0 à 3 terminées** (setup, auth/CRUD projets, calculateurs peinture et
+carrelage, liste d'achat interactive + export PDF). Voir [`spec.md`](./spec.md) pour le détail
+des fonctionnalités et le plan des phases 4 à 6.
 
 ## Stack technique
 
@@ -22,6 +22,7 @@ phases 3 à 6.
 | Base de données | PostgreSQL, SQLAlchemy 2 (ORM), Alembic (migrations)               |
 | Tâches async  | Redis + RQ (scraping, rafraîchissement des prix)                    |
 | Scraping      | Playwright (async)                                                  |
+| Export PDF    | reportlab (pur Python, sans dépendance système)                     |
 | Infra         | Docker / docker-compose pour le dev local                           |
 
 > Next.js 16 a été utilisé plutôt que la version "14+" demandée initialement : c'est la
