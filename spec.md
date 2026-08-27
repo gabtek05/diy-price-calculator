@@ -61,6 +61,10 @@ head` testé de bout en bout contre PostgreSQL 16 réel).
 
 ### Phase 4 — Scraping des prix
 
+- `POST /api/v1/admin/scrape/{store}` — enqueue un job de scraping (protégé, `ADMIN_EMAILS`).
+
+### Phase 4 — Scraping des prix
+
 - Pas d'endpoint public direct : jobs RQ dans `app/tasks/` déclenchés périodiquement,
   écrivant dans `prices` via `services/scrapers/{store}.py`.
 - `POST /api/v1/admin/scrape/{store}` (protégé, usage interne) — déclencher un scrape à la
@@ -206,16 +210,47 @@ head` testé de bout en bout contre PostgreSQL 16 réel).
   (case cochée, note ajoutée, export PDF téléchargé et son contenu texte vérifié — l'item coché
   et sa note apparaissent bien dans le PDF).
 
-### Phase 4 — Scraping des prix
+### Phase 4 — Scraping des prix ✅ (terminée, avec une réserve importante — voir ci-dessous)
 
-- **Objectifs** : scrapers Playwright pour 2-3 enseignes belges (Brico, Hubo, Leroy Merlin BE),
-  stockage des prix, job périodique de rafraîchissement.
-- **Points sensibles** :
-  - Chaque scraper respecte un rate limit (1 req/2-3s/domaine), retry avec backoff, logs
-    structurés en cas d'échec (changement de structure de page fréquent sur ces sites).
-  - RQ (déjà dans `requirements.txt`) plutôt que Celery pour rester simple : un worker RQ +
-    Redis suffisent, pas besoin de broker supplémentaire.
-  - Aucune donnée personnelle collectée : nom produit, prix, disponibilité, URL uniquement.
+- **Objectifs** : scrapers Playwright pour les enseignes belges (Brico, Hubo), stockage des
+  prix, job de rafraîchissement déclenchable.
+- **⚠️ Limite connue et non contournable depuis cet environnement** : `brico.be`, `hubo.be` et
+  `leroymerlin.be` sont bloqués par la politique réseau de l'environnement de build (vérifié
+  directement — `curl` renvoie une erreur 403 au niveau du proxy sur les trois domaines, comme
+  pour `ui.shadcn.com` en Phase 0). Il a donc été **impossible de vérifier les sélecteurs CSS
+  réels contre le DOM live de ces sites**. Ce qui a été construit et validé à la place :
+  - L'infrastructure de scraping (rate limiting, retry, cycle de vie du navigateur) et la
+    logique de parsing (prix, disponibilité) sont testées avec un vrai navigateur Chromium
+    headless contre des fixtures HTML locales (`tests/fixtures/`), qui reproduisent la
+    structure de page générique la plus courante (grille de cartes produit) — 12 tests dans
+    `tests/test_scrapers.py`, dont 2 exécutent réellement Playwright.
+  - Les sélecteurs CSS dans `services/scrapers/generic_listing.py` (`.product-tile`,
+    `.product-tile__price`, etc.) sont des valeurs par défaut réalistes mais **non vérifiées** ;
+    ils devront être ajustés au premier lancement contre les vrais sites (normal pour un
+    scraper — la structure d'une page change plus souvent que le reste d'un site, et c'est un
+    point qui nécessite un accès réseau que cet environnement de build n'a pas).
+  - `Leroy Merlin BE` n'a pas de scraper dédié — l'architecture (`GenericListingScraper`,
+    `SCRAPERS` registry) est prête à en accueillir un (`leroy_merlin.py`, ~5 lignes en
+    héritant de `GenericListingScraper`), non fait faute de pouvoir vérifier quoi que ce soit
+    contre le site.
+- **Endpoints/infra livrés et testés** : `POST /api/v1/admin/scrape/{store}` (protégé par un
+  admin allowlist minimal — `settings.ADMIN_EMAILS`, pas de RBAC complet, inutile pour ce seul
+  usage interne), qui enqueue `app.tasks.refresh_prices.refresh_prices_for_store` sur une file
+  RQ réelle (Redis, vérifié en conditions réelles — job enqueué et visible dans Redis via une
+  requête HTTP bout en bout, pas seulement en test). Pas de scheduler périodique automatique
+  dans ce MVP (RQ n'en fournit pas nativement) — un cron externe ou `rq-scheduler` appellerait
+  cet endpoint toutes les 24-48h en production.
+- **Persistance** : `services/price_persistence.py` fait un upsert de `Product` par
+  `(store_id, url)` et ajoute toujours une nouvelle ligne `Price` (historique append-only) —
+  testé avec de vraies données PostgreSQL, y compris le cas de mise à jour d'un produit déjà
+  scrapé.
+- **Rate limiting et éthique** : `DomainRateLimiter` impose ≥2.5s entre deux requêtes vers le
+  même domaine (`SCRAPER_MIN_DELAY_SECONDS`), conforme à la demande initiale. Aucune donnée
+  personnelle collectée (nom produit, prix, disponibilité, URL uniquement).
+- **Docker** : `infra/Dockerfile.backend` installe Chromium via
+  `playwright install --with-deps chromium` (non testé ici, pas de démon Docker disponible —
+  cohérent avec la limite déjà notée en Phase 0) ; un service `worker` (`rq worker`) a été
+  ajouté à `docker-compose.yml`.
 
 ### Phase 5 — Comparateur de prix & scénarios
 

@@ -63,6 +63,12 @@ pour le détail fonctionnel et `README.md` pour le setup.
 - Catalogue de matériaux (seed idempotent) : `backend/app/db/seed.py` — les noms doivent
   rester synchronisés avec les `MaterialLine.template_name` produits par
   `backend/app/services/calculators/*.py`.
+- Scrapers : `backend/app/services/scrapers/generic_listing.py` porte la logique de parsing
+  partagée (sélecteurs CSS surchargeables) ; `brico.py`/`hubo.py` n'y ajoutent que l'URL de
+  base. Testés contre des fixtures HTML locales (`backend/tests/fixtures/`), pas contre les
+  sites réels (bloqués par la politique réseau de l'environnement de build — voir `spec.md`
+  §Phase 4). Un nouveau scraper = une nouvelle classe héritant de `GenericListingScraper` +
+  une entrée dans `SCRAPERS` (`services/scrapers/__init__.py`).
 - Plan détaillé des phases de développement : `spec.md`.
 
 ## Ajouter un nouveau type de projet (parquet, isolation, placo)

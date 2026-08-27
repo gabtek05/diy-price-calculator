@@ -11,7 +11,13 @@ from sqlalchemy.orm import Session
 
 from app.db.models.material_template import MaterialTemplate
 from app.db.models.project_type import ProjectType
+from app.db.models.store import Store
 from app.db.session import SessionLocal
+
+STORES: list[dict] = [
+    {"name": "Brico", "country": "BE", "website_base_url": "https://www.brico.be"},
+    {"name": "Hubo", "country": "BE", "website_base_url": "https://www.hubo.be"},
+]
 
 MATERIAL_TEMPLATES: list[dict] = [
     # Peinture
@@ -112,10 +118,19 @@ def seed_material_templates(db: Session) -> None:
     db.commit()
 
 
+def seed_stores(db: Session) -> None:
+    for entry in STORES:
+        exists = db.scalar(select(Store).where(Store.name == entry["name"]))
+        if exists is None:
+            db.add(Store(**entry))
+    db.commit()
+
+
 if __name__ == "__main__":
     session = SessionLocal()
     try:
         seed_material_templates(session)
-        print(f"Seeded {len(MATERIAL_TEMPLATES)} material templates (idempotent).")
+        seed_stores(session)
+        print(f"Seeded {len(MATERIAL_TEMPLATES)} material templates and {len(STORES)} stores.")
     finally:
         session.close()

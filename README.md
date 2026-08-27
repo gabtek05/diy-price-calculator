@@ -6,9 +6,15 @@ plusieurs enseignes de bricolage avant d'acheter.
 
 Marché initial : Belgique (EUR), en français. Conçu pour être étendu à d'autres pays/langues.
 
-**État actuel : Phases 0 à 3 terminées** (setup, auth/CRUD projets, calculateurs peinture et
-carrelage, liste d'achat interactive + export PDF). Voir [`spec.md`](./spec.md) pour le détail
-des fonctionnalités et le plan des phases 4 à 6.
+**État actuel : Phases 0 à 4 terminées** (setup, auth/CRUD projets, calculateurs peinture et
+carrelage, liste d'achat interactive + export PDF, scraping de prix). Voir
+[`spec.md`](./spec.md) pour le détail des fonctionnalités et le plan des phases 5 à 6.
+
+> ⚠️ Les sites de Brico/Hubo sont bloqués par la politique réseau de l'environnement où ce
+> projet a été construit — les sélecteurs CSS des scrapers (`backend/app/services/scrapers/`)
+> n'ont donc **pas pu être vérifiés contre le DOM réel** de ces sites, seulement contre des
+> fixtures HTML locales. À ajuster au premier lancement réel. Voir `spec.md` §Phase 4 pour le
+> détail.
 
 ## Stack technique
 
@@ -80,10 +86,26 @@ cp .env.example .env
 
 # Base de données (Postgres doit tourner et le rôle/DB de .env doivent exister)
 alembic upgrade head
-python -m app.db.seed   # catalogue de matériaux (idempotent) — requis pour créer un projet
+python -m app.db.seed   # catalogue de matériaux + enseignes (idempotent) — requis pour créer un projet
+
+# Navigateur pour les scrapers (app/services/scrapers/) - une seule fois
+playwright install chromium
 
 uvicorn app.main:app --reload
 # → http://localhost:8000  (docs interactives : http://localhost:8000/docs)
+```
+
+Pour tester le scraping/la file de tâches en local, Redis doit tourner (`redis-server`), et un
+worker doit être lancé pour consommer les jobs :
+
+```bash
+rq worker --url redis://localhost:6379/0
+```
+
+Déclencher un scrape à la demande (utilisateur admin — voir `ADMIN_EMAILS` dans `.env`) :
+
+```bash
+curl -X POST http://localhost:8000/api/v1/admin/scrape/brico -H "Authorization: Bearer <token>"
 ```
 
 Tests et lint :

@@ -26,6 +26,19 @@ class Settings(BaseSettings):
     DEFAULT_COUNTRY: str = "BE"
     DEFAULT_CURRENCY: str = "EUR"
 
+    # Emails allowed to call the internal /admin/* endpoints (e.g. triggering
+    # a scrape on demand). No general RBAC system exists yet — this is
+    # intentionally minimal since only this one internal use case needs it.
+    ADMIN_EMAILS: list[str] = []
+
+    # Minimum seconds between two requests to the same domain, per scraper.
+    SCRAPER_MIN_DELAY_SECONDS: float = 2.5
+    # Override the Chromium binary Playwright launches (e.g. for a sandbox
+    # with a pre-installed browser at a non-default path). Leave unset in
+    # production/Docker where `playwright install chromium` puts the browser
+    # where Playwright expects it.
+    PLAYWRIGHT_EXECUTABLE_PATH: str | None = None
+
 
 @lru_cache
 def get_settings() -> Settings:

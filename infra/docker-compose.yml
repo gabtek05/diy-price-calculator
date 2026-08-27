@@ -37,6 +37,21 @@ services:
       redis:
         condition: service_started
 
+  worker:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile.backend
+    command: rq worker --url redis://redis:6379/0
+    environment:
+      DATABASE_URL: postgresql+psycopg://diy:diy@db:5432/diy_price_calculator
+      REDIS_URL: redis://redis:6379/0
+      JWT_SECRET_KEY: change-me-in-production
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+
   frontend:
     build:
       context: ..

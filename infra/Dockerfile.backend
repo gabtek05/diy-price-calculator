@@ -7,6 +7,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 COPY backend/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
+# Installs Chromium plus the system libraries it needs (fonts, graphics
+# libs) — required for the scrapers in app/services/scrapers/.
+RUN playwright install --with-deps chromium
 
 COPY backend/ .
 
