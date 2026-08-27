@@ -37,7 +37,10 @@ pour le détail fonctionnel et `README.md` pour le setup.
   classes, `data-slot` sur l'élément racine).
 - `lib/api.ts` est le seul point d'appel vers le backend — ne pas fetch directement dans les
   composants.
-- `npm run lint` et `npm run build` doivent passer avant de considérer une tâche terminée.
+- `npm run lint`, `npm run build` et `npm run test` (Vitest + React Testing Library) doivent
+  passer avant de considérer une tâche terminée. Les schémas Zod de validation vivent dans
+  `lib/validation.ts` (pas inline dans les composants de formulaire) pour rester testables
+  indépendamment du rendu.
 
 ## Règles générales
 

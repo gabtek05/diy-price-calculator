@@ -282,12 +282,42 @@ head` testé de bout en bout contre PostgreSQL 16 réel).
   correctement, triée, avec liens vers les fiches produit) — vérifié dans le HTML réellement
   rendu par le serveur Next.js, pas seulement via l'API.
 
-### Phase 6 — Polish, tests, déploiement
+### Phase 6 — Polish, tests, déploiement ✅ (terminée, sauf le déploiement réel — voir ci-dessous)
 
-- **Objectifs** : couverture de tests complète, UX (loading/erreurs), déploiement réel
-  (Vercel + Render/Railway), CGU/mentions légales sur l'origine des prix.
-- À ce stade, valider `docker compose up` de bout en bout (non testé en Phase 0 faute de
-  démon Docker disponible dans cet environnement de build).
+- **Tests** : couverture backend 98% (`pytest --cov=app`, 68 tests) — 100% sur toutes les
+  routes API ; gaps restants volontairement non comblés (code mort supprimé plutôt que testé —
+  voir plus bas — et branches purement défensives/scripts d'entrée point). Frontend : Vitest +
+  React Testing Library ajoutés (14 tests) — schémas de validation Zod (`lib/validation.ts`,
+  extraits des formulaires pour rester testables) et le composant `PriceComparisonSection`
+  (état vide / partiel / complet).
+- **UX** : `loading.tsx` (squelettes) sur `/dashboard` et `/projects/[id]`, `error.tsx`
+  (error boundary global), `not-found.tsx` personnalisé.
+- **Légal** : page `/mentions-legales` (origine des prix, avertissement sur leur fiabilité,
+  données collectées par le scraping — aucune donnée personnelle), liée depuis le footer.
+- **Nettoyage découvert en relisant la couverture** : `ceil_to_multiple()` dans
+  `services/calculators/base.py` était du code mort (jamais appelé, chaque calculateur a sa
+  propre logique d'arrondi) — supprimé plutôt que testé, pour ne pas figer une abstraction
+  inutilisée.
+- **Déploiement réel** : non fait — pas de compte Vercel/Render disponible dans cet
+  environnement. À la place : instructions de déploiement détaillées et actionnables dans
+  `README.md` (§Déploiement), avec la checklist de mise en production. `docker compose up`
+  reste non testé de bout en bout (pas de démon Docker disponible ici, cohérent avec la
+  limite déjà notée en Phase 0) — `infra/docker-compose.yml` a été relu et sa syntaxe validée,
+  mais jamais exécuté.
+- **Bug réel détecté en testant, corrigé partiellement** : `GET /projects/{id}` renvoie 422
+  (pas 404) quand `id` n'est pas un UUID valide, puisqu'il n'y a pas de corps de requête à
+  valider — le frontend appelait `notFound()` uniquement sur 404, laissant ce cas remonter en
+  erreur non gérée. Corrigé en traitant aussi 422 comme "introuvable" sur cette route (le seul
+  sens possible de ce code sur cet endpoint). En creusant ce correctif, un second phénomène a
+  été observé : `notFound()` affiche bien le bon contenu ("Page introuvable") mais le serveur
+  Next.js renvoie un statut HTTP 200 au lieu de 404 sous `next start` dans cet environnement —
+  reproduit même avec la page 404 par défaut de Next.js et une page minimale à un seul fetch
+  strictement identique au code validé en Phase 1 (qui, lui, renvoyait bien 404 à l'époque).
+  N'affecte pas le contenu affiché à l'utilisateur ni la sécurité (l'API backend, elle,
+  renvoie systématiquement les bons codes 401/403/404, vérifié par les tests et en conditions
+  réelles à chaque phase) — probablement une particularité de Next.js 16.3.3 / Turbopack en
+  production dans cet environnement, à vérifier contre une version stable avant mise en
+  production réelle.
 
 ## 6. Décisions prises en Phase 0 (à valider)
 

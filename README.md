@@ -109,10 +109,11 @@ Déclencher un scrape à la demande (utilisateur admin — voir `ADMIN_EMAILS` d
 curl -X POST http://localhost:8000/api/v1/admin/scrape/brico -H "Authorization: Bearer <token>"
 ```
 
-Tests et lint :
+Tests et lint (couverture actuelle : 98%, `--cov-report=term-missing` pour le détail) :
 
 ```bash
 python -m pytest
+python -m pytest --cov=app --cov-report=term-missing
 ruff check app tests
 ```
 
@@ -128,9 +129,10 @@ npm run dev
 # → http://localhost:3000
 ```
 
-Lint et build de production :
+Tests, lint et build de production :
 
 ```bash
+npm run test
 npm run lint
 npm run build
 ```
@@ -158,13 +160,53 @@ Voir `backend/.env.example` et `frontend/.env.example` pour la liste complète. 
   documentés pour une évolution future vers magic link / Google OAuth mais ne sont pas utilisés
   par le provider Credentials actuel.
 
-## Déploiement (cible)
+## Déploiement
 
-- **Frontend** : Vercel (déploiement natif Next.js).
-- **Backend + DB + scraping** : Render ou Railway (API FastAPI + PostgreSQL managé + worker
-  RQ/Celery pour le scraping), ou un VPS/Cloud Run si un contrôle plus fin est nécessaire pour
-  Playwright (empreinte mémoire, navigateurs headless).
-- Instructions détaillées de déploiement à écrire en Phase 6, une fois l'architecture stabilisée.
+Architecture cible : **Vercel** pour le frontend, **Render** (ou Railway, équivalent) pour le
+backend + PostgreSQL + Redis + worker RQ. Non testé de bout en bout dans cet environnement de
+build (pas de démon Docker ni de compte Vercel/Render disponibles ici) — instructions à valider
+au premier déploiement réel.
+
+### Backend + PostgreSQL + Redis (Render)
+
+1. Créer un service **PostgreSQL** managé sur Render — récupérer l'URL de connexion interne
+   (`Internal Database URL`).
+2. Créer un service **Redis** managé (ou Upstash) — récupérer son URL.
+3. Créer un **Web Service** pointant sur ce repo, dossier `backend/` :
+   - Build command : `pip install -r requirements.txt && playwright install --with-deps chromium`
+   - Start command : `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
+   - Variables d'environnement (voir `backend/.env.example`) : `DATABASE_URL` (l'URL Postgres
+     de l'étape 1, avec le préfixe `postgresql+psycopg://`), `REDIS_URL`, `JWT_SECRET_KEY`
+     (générer une valeur aléatoire, ex. `openssl rand -hex 32`), `FRONTEND_ORIGIN` (l'URL Vercel
+     du frontend), `ADMIN_EMAILS`.
+   - Après le premier déploiement (ou via le shell Render) : `alembic upgrade head && python -m app.db.seed`.
+4. Créer un **Background Worker** sur le même repo/dossier avec la commande
+   `rq worker --url $REDIS_URL`, mêmes variables d'environnement que le Web Service.
+5. (Optionnel, pour rafraîchir les prix automatiquement) Créer un **Cron Job** Render appelant
+   `POST /api/v1/admin/scrape/{store}` toutes les 24-48h pour chaque enseigne, avec un token
+   admin — ou utiliser `rq-scheduler` dans le worker.
+
+### Frontend (Vercel)
+
+1. Importer ce repo sur Vercel, **Root Directory** = `frontend/`.
+2. Variables d'environnement (voir `frontend/.env.example`) :
+   - `NEXT_PUBLIC_API_URL` = l'URL du backend Render.
+   - `AUTH_SECRET` = générer une valeur aléatoire (`npx auth secret` en local, puis copier).
+   - `AUTH_TRUST_HOST=true` (nécessaire derrière le proxy Vercel).
+3. Déployer — Vercel détecte Next.js automatiquement (build command par défaut).
+
+### Checklist avant mise en production
+
+- [ ] `JWT_SECRET_KEY` et `AUTH_SECRET` sont des valeurs aléatoires distinctes, pas celles des
+      `.env.example`.
+- [ ] `FRONTEND_ORIGIN` (backend) et `NEXT_PUBLIC_API_URL` (frontend) pointent l'un vers
+      l'autre en HTTPS.
+- [ ] `alembic upgrade head` et `python -m app.db.seed` ont été exécutés sur la base de prod.
+- [ ] Le worker RQ tourne (sinon les scrapes déclenchés via `/admin/scrape` restent en attente
+      indéfiniment).
+- [ ] Les sélecteurs CSS des scrapers (`backend/app/services/scrapers/`) ont été vérifiés
+      contre les sites réels et ajustés si besoin (voir `spec.md` §Phase 4 — non vérifiable
+      depuis l'environnement où ce projet a été construit).
 
 ## Documentation associée
 

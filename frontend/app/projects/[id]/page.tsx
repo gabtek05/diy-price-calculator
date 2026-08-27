@@ -36,7 +36,11 @@ export default async function ProjectDetailPage({
       apiFetch<PriceComparisonResult>(`/projects/${id}/price-comparison`, { token }),
     ]);
   } catch (error) {
-    if (error instanceof ApiError && error.status === 404) {
+    // 404: no project with this id. 422: `id` isn't a valid UUID at all
+    // (e.g. a mistyped or stale URL) -- GET /projects/{id} has no request
+    // body to fail validation on, so 422 here can only mean a malformed id,
+    // which should present as "not found" too rather than a hard error.
+    if (error instanceof ApiError && (error.status === 404 || error.status === 422)) {
       notFound();
     }
     throw error;

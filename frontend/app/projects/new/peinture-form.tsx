@@ -4,27 +4,13 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
-import { z } from "zod";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ApiError, apiFetch } from "@/lib/api";
+import { peintureProjectSchema, type PeintureProjectValues as Values } from "@/lib/validation";
 import type { Project } from "@/types/project";
-
-const schema = z.object({
-  name: z.string().min(1, "Le nom est requis"),
-  location_postal_code: z.string().optional(),
-  length_m: z.coerce.number().positive("Doit être positif").max(50),
-  width_m: z.coerce.number().positive("Doit être positif").max(50),
-  height_m: z.coerce.number().positive("Doit être positif").max(6),
-  num_doors: z.coerce.number().int().min(0).max(20),
-  num_windows: z.coerce.number().int().min(0).max(20),
-  num_coats: z.coerce.number().int().min(1).max(5),
-  paint_ceiling: z.boolean(),
-});
-
-type Values = z.infer<typeof schema>;
 
 export function PeintureForm({ token }: { token: string }) {
   const router = useRouter();
@@ -34,7 +20,7 @@ export function PeintureForm({ token }: { token: string }) {
     handleSubmit,
     formState: { errors, isSubmitting },
   } = useForm<Values>({
-    resolver: zodResolver(schema),
+    resolver: zodResolver(peintureProjectSchema),
     defaultValues: {
       height_m: 2.5,
       num_doors: 1,

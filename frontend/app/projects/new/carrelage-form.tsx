@@ -4,31 +4,22 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
-import { z } from "zod";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ApiError, apiFetch } from "@/lib/api";
+import {
+  carrelageProjectSchema,
+  TILE_FORMATS,
+  type CarrelageProjectValues as Values,
+} from "@/lib/validation";
 import type { Project } from "@/types/project";
 
-const TILE_FORMATS = ["20x20", "30x30", "30x60", "60x60"] as const;
 const LAYING_TYPES = [
   { value: "straight", label: "Droite" },
   { value: "diagonal", label: "Diagonale" },
 ] as const;
-
-const schema = z.object({
-  name: z.string().min(1, "Le nom est requis"),
-  location_postal_code: z.string().optional(),
-  floor_surface_m2: z.coerce.number().positive("Doit être positif").max(500),
-  wall_surface_m2: z.coerce.number().min(0).max(500),
-  tile_format: z.enum(TILE_FORMATS),
-  laying_type: z.enum(["straight", "diagonal"]),
-  needs_leveling: z.boolean(),
-});
-
-type Values = z.infer<typeof schema>;
 
 export function CarrelageForm({ token }: { token: string }) {
   const router = useRouter();
@@ -38,7 +29,7 @@ export function CarrelageForm({ token }: { token: string }) {
     handleSubmit,
     formState: { errors, isSubmitting },
   } = useForm<Values>({
-    resolver: zodResolver(schema),
+    resolver: zodResolver(carrelageProjectSchema),
     defaultValues: {
       wall_surface_m2: 0,
       tile_format: "30x60",

@@ -54,6 +54,18 @@ def test_add_user_note_to_material(client):
     assert response.json()["calculation_notes"] == material["calculation_notes"]
 
 
+def test_material_update_unknown_material_id_returns_404(client):
+    headers = _register_and_get_headers(client)
+    project = _create_peinture_project(client, headers)
+
+    response = client.patch(
+        f"/api/v1/projects/{project['id']}/materials/00000000-0000-0000-0000-000000000000",
+        headers=headers,
+        json={"is_purchased": True},
+    )
+    assert response.status_code == 404
+
+
 def test_material_update_scoped_to_owner(client):
     headers_a = _register_and_get_headers(client)
     headers_b = _register_and_get_headers(client)

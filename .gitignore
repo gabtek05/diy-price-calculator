@@ -15,3 +15,4 @@ backend/*.egg-info/
 
 # Misc
 *.log
+backend/.coverage

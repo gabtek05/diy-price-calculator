@@ -1,4 +1,3 @@
-import math
 from dataclasses import dataclass
 
 
@@ -10,10 +9,3 @@ class MaterialLine:
     quantity: float
     unit: str
     notes: str | None = None
-
-
-def ceil_to_multiple(value: float, multiple: float) -> float:
-    """Round `value` up to the nearest multiple, e.g. for whole-package quantities."""
-    if multiple <= 0:
-        raise ValueError("multiple must be positive")
-    return math.ceil(value / multiple) * multiple

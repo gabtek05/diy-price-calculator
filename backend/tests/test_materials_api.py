@@ -1,5 +1,7 @@
 import uuid
 
+from app.services.calculators.base import MaterialLine
+
 
 def _register_and_get_headers(client) -> dict[str, str]:
     email = f"user-{uuid.uuid4().hex[:12]}@example.com"
@@ -71,6 +73,32 @@ def test_create_project_with_invalid_params_returns_422(client):
         json={"type": "peinture", "name": "Salon", "params": {}},
     )
     assert response.status_code == 422
+
+
+def test_create_project_with_unseeded_template_name_returns_500(client, monkeypatch):
+    # Simulates a calculator referencing a material name that isn't in
+    # app/db/seed.py's catalogue -- a server misconfiguration the caller
+    # can't fix, which must surface as a clear 500 rather than a silent
+    # partial shopping list.
+    import app.api.routes.projects as projects_module
+
+    monkeypatch.setattr(
+        projects_module,
+        "calculate_materials",
+        lambda project_type, params: [MaterialLine("Not A Real Material", 1, "pièce")],
+    )
+
+    headers = _register_and_get_headers(client)
+    response = client.post(
+        "/api/v1/projects",
+        headers=headers,
+        json={
+            "type": "peinture",
+            "name": "Salon",
+            "params": {"length_m": 5, "width_m": 4, "height_m": 2.5},
+        },
+    )
+    assert response.status_code == 500
 
 
 def test_create_project_with_unsupported_type_returns_422(client):
