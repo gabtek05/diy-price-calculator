@@ -100,21 +100,38 @@ head` testé de bout en bout contre PostgreSQL 16 réel).
   PostgreSQL — corrigé avec `values_callable`. Le downgrade Alembic ne droppe pas les types
   `Enum` partagés entre tables — ajouté manuellement dans la migration.
 
-### Phase 1 — Auth & projets
+### Phase 1 — Auth & projets ✅ (terminée)
 
 - **Objectifs** : inscription/connexion fonctionnelle, CRUD projets complet, dashboard listant
   les vrais projets de l'utilisateur.
-- **Endpoints** : `auth/register`, `auth/login`, `users/me`, CRUD `projects`.
-- **Pages** : brancher `/auth/login`, `/auth/signup`, `/dashboard`, `/profile` sur l'API.
-- **Points sensibles** :
-  - NextAuth v5 (beta) + backend JWT séparé : décider si NextAuth gère la session frontend et
-    relaie un JWT backend émis à l'inscription/connexion, ou si NextAuth appelle directement
-    l'API backend comme "credentials provider". Recommandation : NextAuth avec provider email
-    (magic link) + Google OAuth, qui à la première connexion crée/retrouve l'utilisateur côté
-    backend via un endpoint interne et stocke un JWT backend dans la session NextAuth.
-  - Hash des mots de passe avec `passlib[bcrypt]` (déjà en place dans
-    `app/core/security.py`), uniquement nécessaire si un provider "mot de passe" est ajouté en
-    plus du magic link.
+- **Endpoints** (implémentés et testés) : `POST /auth/register`, `POST /auth/login`,
+  `GET /users/me`, `GET/POST /projects`, `GET/PATCH/DELETE /projects/{id}` — tous scopés au
+  propriétaire (404 si un autre utilisateur tente d'accéder à un projet qui n'est pas le sien).
+  13 tests pytest (auth + CRUD + cas 401/404) contre une vraie base PostgreSQL de test.
+- **Pages** (branchées sur l'API réelle) : `/auth/login`, `/auth/signup` (React Hook Form +
+  Zod), `/dashboard` (liste réelle, fetch server-side), `/projects/new` (formulaire de
+  création), `/projects/[id]` (détail + renommer + supprimer), `/profile` (déconnexion).
+- **Décision prise** : NextAuth v5 avec un provider **Credentials** (email + mot de passe) qui
+  appelle `POST /auth/login` côté backend puis `GET /users/me`, et stocke le JWT backend dans
+  le token/session NextAuth (`session.accessToken`) — plutôt que magic link email ou Google
+  OAuth, qui nécessitent un serveur SMTP / des identifiants OAuth non disponibles pour être
+  testés de bout en bout dans cet environnement. Les variables d'env pour ces providers restent
+  documentées dans `frontend/.env.example` pour une évolution ultérieure. Protection des routes
+  via `proxy.ts` (convention Next.js 16, ex-`middleware.ts`), qui redirige vers `/auth/login`
+  si non authentifié.
+- **Bugs réels détectés et corrigés pendant le build** :
+  - `passlib==1.7.4` est incompatible avec les versions récentes de `bcrypt` (>=4.1, qui a
+    supprimé l'attribut `__about__` que passlib lit pour la détection de version) — provoquait
+    une `ValueError` sur le tout premier hash de mot de passe. `passlib` a été retiré au profit
+    d'appels directs à `bcrypt.hashpw`/`bcrypt.checkpw` (`app/core/security.py`), plus robuste
+    à long terme qu'un pin de version sur une lib non maintenue depuis 2020.
+  - `bcrypt` a une limite dure de 72 octets par mot de passe — `UserRegister.password` est
+    plafonné à `max_length=72` (au lieu de 128) pour échouer proprement en validation plutôt
+    qu'avec une erreur serveur.
+- **Validation de bout en bout** : flow complet testé manuellement via `curl` (cookie jar) —
+  inscription → connexion NextAuth (cycle CSRF + callback credentials) → session avec
+  `accessToken` → dashboard listant le projet créé → détail → renommage → suppression → 404
+  après suppression — en plus des tests automatisés.
 
 ### Phase 2 — Calculateurs de matériaux
 

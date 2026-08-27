@@ -6,15 +6,15 @@ plusieurs enseignes de bricolage avant d'acheter.
 
 Marché initial : Belgique (EUR), en français. Conçu pour être étendu à d'autres pays/langues.
 
-**État actuel : Phase 0 (setup) terminée.** Voir [`spec.md`](./spec.md) pour le détail des
-fonctionnalités et le plan des phases 1 à 6.
+**État actuel : Phases 0 et 1 terminées** (setup + auth/CRUD projets). Voir
+[`spec.md`](./spec.md) pour le détail des fonctionnalités et le plan des phases 2 à 6.
 
 ## Stack technique
 
 | Domaine       | Choix                                                              |
 | ------------- | ------------------------------------------------------------------- |
 | Frontend      | Next.js 16 (App Router), TypeScript, Tailwind CSS v4, shadcn/ui     |
-| Auth          | NextAuth.js (Auth.js v5) — email magic link + Google OAuth (Phase 1) |
+| Auth          | NextAuth.js (Auth.js v5) — provider Credentials (email + mot de passe) relayant un JWT backend |
 | État serveur  | TanStack Query                                                      |
 | Formulaires   | React Hook Form + Zod                                               |
 | Backend       | Python 3.11, FastAPI, Pydantic v2                                   |
@@ -127,8 +127,10 @@ Voir `backend/.env.example` et `frontend/.env.example` pour la liste complète. 
 - `DATABASE_URL` (backend) : connexion PostgreSQL, format `postgresql+psycopg://user:pass@host:port/db`.
 - `JWT_SECRET_KEY` (backend) : secret pour signer les tokens — à générer aléatoirement en prod.
 - `NEXT_PUBLIC_API_URL` (frontend) : URL publique de l'API backend.
-- `NEXTAUTH_SECRET`, `NEXTAUTH_URL`, `EMAIL_SERVER`, `GOOGLE_CLIENT_ID/SECRET` (frontend) :
-  configurés en Phase 1 avec l'implémentation de l'authentification.
+- `AUTH_SECRET` (frontend) : secret NextAuth pour signer les sessions — à générer aléatoirement
+  en prod (`npx auth secret` ou équivalent). `EMAIL_SERVER`/`AUTH_GOOGLE_ID` etc. sont
+  documentés pour une évolution future vers magic link / Google OAuth mais ne sont pas utilisés
+  par le provider Credentials actuel.
 
 ## Déploiement (cible)
 

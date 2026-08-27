@@ -10,23 +10,36 @@ export class ApiError extends Error {
   }
 }
 
-/**
- * Thin fetch wrapper around the FastAPI backend. Auth token injection lands
- * in Phase 1 once NextAuth sessions carry a backend-issued JWT.
- */
-export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
+/** Thin fetch wrapper around the FastAPI backend. */
+export async function apiFetch<T>(
+  path: string,
+  init?: RequestInit & { token?: string }
+): Promise<T> {
+  const { token, ...requestInit } = init ?? {};
+
   const response = await fetch(`${API_BASE_URL}/api/v1${path}`, {
-    ...init,
+    ...requestInit,
     headers: {
       "Content-Type": "application/json",
-      ...init?.headers,
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...requestInit.headers,
     },
   });
 
   if (!response.ok) {
     const body = await response.text();
-    throw new ApiError(response.status, body || response.statusText);
+    let message = body || response.statusText;
+    try {
+      const parsed = JSON.parse(body) as { detail?: string };
+      if (parsed.detail) message = parsed.detail;
+    } catch {
+      // body wasn't JSON, keep the raw text
+    }
+    throw new ApiError(response.status, message);
   }
 
+  if (response.status === 204) {
+    return undefined as T;
+  }
   return response.json() as Promise<T>;
 }

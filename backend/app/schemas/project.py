@@ -17,6 +17,14 @@ class ProjectCreate(BaseModel):
     params: dict[str, Any]
 
 
+class ProjectUpdate(BaseModel):
+    name: str | None = None
+    description: str | None = None
+    location_postal_code: str | None = None
+    location_country: str | None = None
+    params: dict[str, Any] | None = None
+
+
 class ProjectRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
