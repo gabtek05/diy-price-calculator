@@ -173,7 +173,13 @@ au premier déploiement réel.
    (`Internal Database URL`).
 2. Créer un service **Redis** managé (ou Upstash) — récupérer son URL.
 3. Créer un **Web Service** pointant sur ce repo, dossier `backend/` :
-   - Build command : `pip install -r requirements.txt && playwright install --with-deps chromium`
+   - Build command : `pip install -r requirements.txt && playwright install chromium`
+     (sans `--with-deps` : Render n'autorise pas `sudo` pendant le build sur un Web Service
+     natif, `--with-deps` échoue avec une erreur d'authentification `su`. Sans les paquets
+     système, Chromium devrait tout de même se lancer sur l'image de base Render — sinon,
+     déployer le backend en tant que **Docker** Web Service en pointant sur
+     `infra/Dockerfile.backend`, qui installe `--with-deps` normalement puisqu'un build Docker
+     tourne déjà en root.)
    - Start command : `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
    - `backend/.python-version` fixe la version Python à 3.11 (celle utilisée pour tout le
      développement/tests) — sans ça, Render utilise sa version par défaut la plus récente, sur
