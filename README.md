@@ -175,6 +175,12 @@ au premier déploiement réel.
 3. Créer un **Web Service** pointant sur ce repo, dossier `backend/` :
    - Build command : `pip install -r requirements.txt && playwright install --with-deps chromium`
    - Start command : `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
+   - `backend/.python-version` fixe la version Python à 3.11 (celle utilisée pour tout le
+     développement/tests) — sans ça, Render utilise sa version par défaut la plus récente, sur
+     laquelle certaines dépendances (ex. `pydantic-core`) n'ont pas de wheel précompilée et
+     échouent à la compilation. Si le build échoue quand même avec une erreur de compilation
+     Rust/maturin, ajouter explicitement la variable d'environnement `PYTHON_VERSION=3.11.15`
+     sur le service Render.
    - Variables d'environnement (voir `backend/.env.example`) : `DATABASE_URL` (l'URL Postgres
      de l'étape 1, avec le préfixe `postgresql+psycopg://`), `REDIS_URL`, `JWT_SECRET_KEY`
      (générer une valeur aléatoire, ex. `openssl rand -hex 32`), `FRONTEND_ORIGIN` (l'URL Vercel
