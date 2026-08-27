@@ -6,8 +6,9 @@ plusieurs enseignes de bricolage avant d'acheter.
 
 Marché initial : Belgique (EUR), en français. Conçu pour être étendu à d'autres pays/langues.
 
-**État actuel : Phases 0 et 1 terminées** (setup + auth/CRUD projets). Voir
-[`spec.md`](./spec.md) pour le détail des fonctionnalités et le plan des phases 2 à 6.
+**État actuel : Phases 0 à 2 terminées** (setup, auth/CRUD projets, calculateurs peinture et
+carrelage). Voir [`spec.md`](./spec.md) pour le détail des fonctionnalités et le plan des
+phases 3 à 6.
 
 ## Stack technique
 
@@ -78,6 +79,7 @@ cp .env.example .env
 
 # Base de données (Postgres doit tourner et le rôle/DB de .env doivent exister)
 alembic upgrade head
+python -m app.db.seed   # catalogue de matériaux (idempotent) — requis pour créer un projet
 
 uvicorn app.main:app --reload
 # → http://localhost:8000  (docs interactives : http://localhost:8000/docs)

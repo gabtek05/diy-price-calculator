@@ -15,6 +15,23 @@ const PROJECT_TYPE_LABELS: Record<string, string> = {
   placo: "Placo",
 };
 
+const CATEGORY_LABELS: Record<string, string> = {
+  gros_oeuvre: "Gros œuvre",
+  second_oeuvre: "Second œuvre",
+  finitions: "Finitions",
+  outillage: "Outillage",
+};
+
+function groupByCategory(materials: ProjectWithMaterials["materials"]) {
+  const groups = new Map<string, ProjectWithMaterials["materials"]>();
+  for (const material of materials) {
+    const group = groups.get(material.category) ?? [];
+    group.push(material);
+    groups.set(material.category, group);
+  }
+  return groups;
+}
+
 export default async function ProjectDetailPage({
   params,
 }: {
@@ -51,17 +68,33 @@ export default async function ProjectDetailPage({
             <h2 className="font-medium">Liste de matériaux</h2>
             {project.materials.length === 0 ? (
               <p className="mt-1 text-sm text-muted-foreground">
-                Le calcul des matériaux nécessaires (peinture, carrelage) arrive dans une
-                prochaine phase.
+                Aucun matériau calculé pour ce type de projet.
               </p>
             ) : (
-              <ul className="mt-2 list-disc pl-5 text-sm">
-                {project.materials.map((material) => (
-                  <li key={material.id}>
-                    {material.name} — {material.quantity} {material.unit}
-                  </li>
+              <div className="mt-3 flex flex-col gap-4">
+                {Array.from(groupByCategory(project.materials)).map(([category, materials]) => (
+                  <div key={category}>
+                    <h3 className="text-sm font-medium text-muted-foreground">
+                      {CATEGORY_LABELS[category] ?? category}
+                    </h3>
+                    <ul className="mt-1 flex flex-col gap-1">
+                      {materials.map((material) => (
+                        <li key={material.id} className="text-sm">
+                          <span className="font-medium">
+                            {material.quantity} {material.unit}
+                          </span>{" "}
+                          — {material.name}
+                          {material.notes && (
+                            <span className="block text-xs text-muted-foreground">
+                              {material.notes}
+                            </span>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
                 ))}
-              </ul>
+              </div>
             )}
           </div>
         </CardContent>

@@ -1,17 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { useForm } from "react-hook-form";
-import { z } from "zod";
 
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
-import { ApiError, apiFetch } from "@/lib/api";
-import type { Project } from "@/types/project";
+
+import { CarrelageForm } from "./carrelage-form";
+import { PeintureForm } from "./peinture-form";
 
 const PROJECT_TYPES = [
   { id: "peinture", label: "Peinture", available: true },
@@ -21,47 +15,16 @@ const PROJECT_TYPES = [
   { id: "placo", label: "Placo", available: false },
 ] as const;
 
-const newProjectSchema = z.object({
-  name: z.string().min(1, "Le nom est requis"),
-  location_postal_code: z.string().optional(),
-});
-
-type NewProjectValues = z.infer<typeof newProjectSchema>;
 type AvailableType = "peinture" | "carrelage";
 
 export function NewProjectForm({ token }: { token: string }) {
-  const router = useRouter();
   const [selectedType, setSelectedType] = useState<AvailableType>("peinture");
-  const [serverError, setServerError] = useState<string | null>(null);
-  const {
-    register,
-    handleSubmit,
-    formState: { errors, isSubmitting },
-  } = useForm<NewProjectValues>({ resolver: zodResolver(newProjectSchema) });
-
-  async function onSubmit(values: NewProjectValues) {
-    setServerError(null);
-    try {
-      // Type-specific inputs (dimensions, tile format...) and the material
-      // calculation are added to `params` in Phase 2; the project is created
-      // with empty params for now.
-      const project = await apiFetch<Project>("/projects", {
-        method: "POST",
-        token,
-        body: JSON.stringify({ ...values, type: selectedType, params: {} }),
-      });
-      router.push(`/projects/${project.id}`);
-      router.refresh();
-    } catch (error) {
-      setServerError(error instanceof ApiError ? error.message : "Une erreur est survenue.");
-    }
-  }
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-6">
+    <div className="flex flex-col gap-8">
       <div>
-        <Label>Type de projet</Label>
-        <div className="mt-2 grid gap-3 sm:grid-cols-2">
+        <p className="mb-2 text-sm font-medium">Type de projet</p>
+        <div className="grid gap-3 sm:grid-cols-2">
           {PROJECT_TYPES.map((type) => (
             <button
               key={type.id}
@@ -83,22 +46,11 @@ export function NewProjectForm({ token }: { token: string }) {
         </div>
       </div>
 
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="name">Nom du projet</Label>
-        <Input id="name" placeholder="Ex. Salon" {...register("name")} />
-        {errors.name && <p className="text-sm text-destructive">{errors.name.message}</p>}
-      </div>
-
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="location_postal_code">Code postal (optionnel)</Label>
-        <Input id="location_postal_code" placeholder="1000" {...register("location_postal_code")} />
-      </div>
-
-      {serverError && <p className="text-sm text-destructive">{serverError}</p>}
-
-      <Button type="submit" disabled={isSubmitting} className="w-fit">
-        {isSubmitting ? "Création..." : "Créer le projet"}
-      </Button>
-    </form>
+      {selectedType === "peinture" ? (
+        <PeintureForm key="peinture" token={token} />
+      ) : (
+        <CarrelageForm key="carrelage" token={token} />
+      )}
+    </div>
   );
 }

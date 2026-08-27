@@ -4,7 +4,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict
 
-from app.db.models.project import ProjectType
+from app.db.models.project_type import ProjectType
 from app.schemas.material import ProjectMaterialRead
 
 

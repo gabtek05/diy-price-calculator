@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import enum
 import uuid
 
 from sqlalchemy import Enum, ForeignKey, String
@@ -9,14 +8,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
 from app.db.models.mixins import TimestampMixin, UUIDPKMixin
-
-
-class ProjectType(str, enum.Enum):
-    PEINTURE = "peinture"
-    CARRELAGE = "carrelage"
-    PARQUET = "parquet"
-    ISOLATION = "isolation"
-    PLACO = "placo"
+from app.db.models.project_type import ProjectType
 
 
 class Project(UUIDPKMixin, TimestampMixin, Base):

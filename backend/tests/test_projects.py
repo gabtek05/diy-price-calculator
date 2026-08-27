@@ -1,5 +1,8 @@
 import uuid
 
+PEINTURE_PARAMS = {"length_m": 5, "width_m": 4, "height_m": 2.5}
+CARRELAGE_PARAMS = {"floor_surface_m2": 6, "wall_surface_m2": 4}
+
 
 def _register_and_get_headers(client) -> dict[str, str]:
     email = f"user-{uuid.uuid4().hex[:12]}@example.com"
@@ -20,7 +23,7 @@ def test_create_and_list_project(client):
             "type": "peinture",
             "name": "Salon",
             "location_postal_code": "1000",
-            "params": {"length_m": 5, "width_m": 4, "height_m": 2.5},
+            "params": PEINTURE_PARAMS,
         },
     )
     assert create_response.status_code == 201
@@ -40,7 +43,7 @@ def test_project_list_is_scoped_to_owner(client):
     client.post(
         "/api/v1/projects",
         headers=headers_a,
-        json={"type": "carrelage", "name": "SDB A", "params": {}},
+        json={"type": "carrelage", "name": "SDB A", "params": CARRELAGE_PARAMS},
     )
 
     response_b = client.get("/api/v1/projects", headers=headers_b)
@@ -55,7 +58,7 @@ def test_get_project_not_found_for_other_user(client):
     created = client.post(
         "/api/v1/projects",
         headers=headers_a,
-        json={"type": "carrelage", "name": "SDB A", "params": {}},
+        json={"type": "carrelage", "name": "SDB A", "params": CARRELAGE_PARAMS},
     ).json()
 
     response = client.get(f"/api/v1/projects/{created['id']}", headers=headers_b)
@@ -68,7 +71,7 @@ def test_update_and_delete_project(client):
     created = client.post(
         "/api/v1/projects",
         headers=headers,
-        json={"type": "peinture", "name": "Chambre", "params": {}},
+        json={"type": "peinture", "name": "Chambre", "params": PEINTURE_PARAMS},
     ).json()
 
     update_response = client.patch(

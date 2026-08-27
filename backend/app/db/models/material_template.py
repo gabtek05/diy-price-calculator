@@ -6,18 +6,17 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
 from app.db.models.mixins import TimestampMixin, UUIDPKMixin
-from app.db.models.project import ProjectType
+from app.db.models.project_type import ProjectType
 
 
 class MaterialTemplate(UUIDPKMixin, TimestampMixin, Base):
-    """Catalogue of materials a given project type can require.
-
-    `calculation_formula` describes, in structured JSON, how the calculator
-    service derives the quantity of this material from a project's `params`
-    (e.g. {"kind": "coverage", "source": "surface_totale_m2",
-    "yield_per_unit": 10, "unit": "L"}). The calculators/ modules are the
-    source of truth for interpreting it; this column keeps the mapping
-    data-driven instead of hardcoded per project type.
+    """Catalogue of materials a given project type can require, seeded by
+    app/db/seed.py. Matched to a computed MaterialLine by (project_type,
+    name) in services/calculators/. `calculation_formula` documents the
+    formula in a structured, human/UI-readable form (yield rates, packaging
+    sizes) — the actual computation lives in services/calculators/*.py,
+    not a generic interpreter of this column, to avoid a formula DSL the
+    MVP doesn't need.
     """
 
     __tablename__ = "material_templates"

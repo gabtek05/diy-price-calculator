@@ -60,4 +60,21 @@ pour le détail fonctionnel et `README.md` pour le setup.
 - Schéma de base de données : `backend/app/db/models/`.
 - Migration initiale (référence pour le style des futures migrations) :
   `backend/alembic/versions/`.
+- Catalogue de matériaux (seed idempotent) : `backend/app/db/seed.py` — les noms doivent
+  rester synchronisés avec les `MaterialLine.template_name` produits par
+  `backend/app/services/calculators/*.py`.
 - Plan détaillé des phases de développement : `spec.md`.
+
+## Ajouter un nouveau type de projet (parquet, isolation, placo)
+
+1. Ajouter le schéma de params dans `backend/app/schemas/calculators.py`.
+2. Écrire `backend/app/services/calculators/<type>.py` avec une fonction `calculate(params) ->
+   list[MaterialLine]` pure (testable sans DB).
+3. Enregistrer le type dans `_CALCULATORS` (`backend/app/services/calculators/__init__.py`).
+4. Ajouter les lignes correspondantes dans `MATERIAL_TEMPLATES`
+   (`backend/app/db/seed.py`) — les `name` doivent correspondre exactement aux
+   `MaterialLine.template_name` du calculateur.
+5. Créer le formulaire wizard frontend (`frontend/app/projects/new/<type>-form.tsx`) et
+   l'ajouter à la liste `available: true` dans `new-project-form.tsx`.
+6. Aucune migration Alembic n'est nécessaire : `projects.params` et
+   `material_templates.calculation_formula` sont en JSONB.

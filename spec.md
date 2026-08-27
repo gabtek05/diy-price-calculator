@@ -133,22 +133,48 @@ head` testé de bout en bout contre PostgreSQL 16 réel).
   `accessToken` → dashboard listant le projet créé → détail → renommage → suppression → 404
   après suppression — en plus des tests automatisés.
 
-### Phase 2 — Calculateurs de matériaux
+### Phase 2 — Calculateurs de matériaux ✅ (terminée)
 
 - **Objectifs** : calculateurs peinture et carrelage complets, formulaire wizard par type,
   page de résultats affichant la liste de matériaux calculée.
-- **Endpoints** : `POST /projects` avec calcul, `POST /projects/{id}/recalculate`,
-  `GET /material-templates`.
-- **Pages** : `/projects/new` (formulaire réel par type avec Zod), `/projects/[id]` (affichage
-  des matériaux).
-- **Points sensibles** :
-  - Formule peinture : `surface_murs = 2*(L+l)*h - surface_ouvertures`,
-    `surface_plafond = L*l`, `litres = surface_totale / rendement_m2_par_litre * nb_couches`,
-    arrondi au conditionnement disponible (pots de 2,5L/5L/10L).
-  - Formule carrelage : surface + marge de perte (~10%), conversion en nombre de boîtes selon
-    le m²/boîte du format choisi, calcul colle/joints proportionnel à la surface.
-  - Les `material_templates` doivent être seedés en base (script de seed à ajouter) avant que
-    les calculateurs puissent résoudre un `material_template_id`.
+- **Endpoints** (implémentés et testés) : `POST /projects` calcule et persiste les matériaux à
+  la création (422 si les `params` ne correspondent pas au schéma du type, ou si le type n'a
+  pas encore de calculateur — parquet/isolation/placo), `POST /projects/{id}/recalculate`,
+  `GET /material-templates?project_type=...`.
+- **Pages** : `/projects/new` (formulaire réel par type avec React Hook Form + Zod —
+  `peinture-form.tsx` / `carrelage-form.tsx`, un composant dédié par type plutôt qu'un moteur
+  générique, plus simple pour 2 types), `/projects/[id]` (matériaux groupés par catégorie avec
+  notes explicatives).
+- **Architecture retenue** : les calculateurs (`services/calculators/{peinture,carrelage}.py`)
+  sont des fonctions Python pures et testées unitairement (params validés → liste de
+  `MaterialLine`), pas un interpréteur générique du JSON `calculation_formula` de
+  `material_templates` — ce champ documente la formule pour l'UI/référence, il n'est pas
+  exécuté. Un interpréteur de formules générique aurait été une abstraction prématurée pour 2
+  types de projets ; à reconsidérer si le nombre de types augmente significativement.
+  `app/db/seed.py` seede les 10 `material_templates` (idempotent), les calculateurs
+  retrouvent leur `material_template_id` par `(project_type, name)`.
+- **Formule peinture** : `surface_murs = 2*(L+l)*h - surface_ouvertures` (portes 1.6 m²,
+  fenêtres 1.5 m², valeurs fixes pour garder le formulaire court),
+  `surface_plafond = L*l` (si coché), `litres = surface_totale / rendement * nb_couches`
+  (rendement peinture 10 m²/L, sous-couche 12 m²/L), arrondi aux pots disponibles (10L/5L/2.5L)
+  par un algorithme glouton. Rouleaux (1/40m²) et bâches (1/20m² au sol), minimum 1.
+- **Formule carrelage** : `(surface_sol + surface_murs) * (1 + perte)` (perte 10% pose droite,
+  15% diagonale), conversion en boîtes selon m²/boîte du format ; colle (5kg/m², sacs de 25kg),
+  joint (0.5kg/m², sacs de 5kg) ; natte d'étanchéité si surface murs > 0 (rouleaux de 15m²) ;
+  ragréage si coché (4.5kg/m² pour 3mm, sacs de 25kg).
+- **Bug réel détecté et corrigé pendant le build** : import circulaire latent entre
+  `db/base.py` → `models/material_template.py` → `models/project.py` → `db/base.py`, qui ne se
+  déclenchait que selon l'ordre d'import du tout premier module touché (fonctionnait par
+  accident tant que rien n'importait `app.db.models.project` en point d'entrée direct — ce
+  qu'a fait le nouveau `services/calculators/__init__.py`). Corrigé en extrayant l'enum
+  `ProjectType` dans un module feuille dédié (`app/db/models/project_type.py`) sans aucune
+  dépendance vers les autres modèles, cassant le cycle plutôt que de dépendre de l'ordre
+  d'import.
+- **Validation de bout en bout** : 30 tests pytest (dont calculs vérifiés à la main — ex.
+  61.9 m² de surface, 12.5L de peinture, 13 boîtes de carrelage), plus un test manuel complet
+  via curl (inscription → connexion → création peinture et carrelage avec les payloads exacts
+  envoyés par les formulaires → page de détail affichant les catégories/notes → recalcul après
+  changement des `params`).
 
 ### Phase 3 — Liste d'achat & export PDF
 
