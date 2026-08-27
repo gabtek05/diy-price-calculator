@@ -1,6 +1,5 @@
 from functools import lru_cache
 
-from pydantic import AnyHttpUrl
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -19,7 +18,11 @@ class Settings(BaseSettings):
     JWT_ALGORITHM: str = "HS256"
     JWT_ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 7
 
-    FRONTEND_ORIGIN: AnyHttpUrl | str = "http://localhost:3000"
+    # Plain str, not a pydantic URL type: AnyHttpUrl normalizes by appending
+    # a trailing slash, which would never match the Origin header browsers
+    # actually send (never trailing-slashed) and make CORS reject every
+    # request regardless of how correctly this is configured.
+    FRONTEND_ORIGIN: str = "http://localhost:3000"
 
     REDIS_URL: str = "redis://localhost:6379/0"
 

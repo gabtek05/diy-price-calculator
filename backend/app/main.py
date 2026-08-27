@@ -8,7 +8,9 @@ app = FastAPI(title=settings.PROJECT_NAME)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[str(settings.FRONTEND_ORIGIN)],
+    # rstrip: a trailing slash here would never match the Origin header a
+    # browser actually sends, silently failing every CORS preflight.
+    allow_origins=[settings.FRONTEND_ORIGIN.rstrip("/")],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
